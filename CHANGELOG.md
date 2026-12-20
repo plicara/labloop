@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Preview of labloop 2.0's judge, alongside the 1.x commands (see [the judge](docs/judge.md) and [the decision](.plicara/decisions/2026-12-19-labloop-2-is-a-judge.md)).
+  - **`labloop judge COMMIT --spec SPEC`** measures a commit against the incumbent and records `accepted`, `rejected`, `inconclusive`, `broken`, `incorrect` or `harness_error`. Each round runs both sides in a randomized order, from fresh snapshots at the same path with the same environment. After a fixed number of rounds, one exact Wilcoxon signed-rank test decides. An accept's gain is estimated on fresh rounds no verdict depends on.
+  - **`labloop calibrate`** judges the incumbent against itself and recommends a round count. **`labloop audit`** measures the incumbent against the baseline: the run's real total gain.
+  - **The spec is owned by the operator.** It is refused inside the agent's repository, its commits must be full ids, and unknown keys are refused. Protected files are copied in from the trusted commit, so the candidate's copies never run.
+  - **Snapshots are written from git objects**, never `git archive` or a checkout, which run smudge filters from the repository's own configuration.
+  - **The ledger is append-only and hash-chained.** The incumbent is read from it, never from a ref the agent can move.
+  - **No isolation yet.** Specs must say `"isolation": "none"`.
+- The choice of decision rule is measured in `experiments/judge_statistics/`.
+
 ## 1.1.0 — 2026-10-24
 
 - `labloop run --paired` re-measures the incumbent's tree before each proposal and judges the candidate, and its confirmation, against that number instead of the one in the ledger. The ledger's incumbent can be an hour old, and dogfooding showed slow machine drift credited as a fourfold gain, and a restart leaving a direction unable to keep anything. Paired trials record `remeasured`, and the brief, the trial line (`vs N now`), the commit message and the decision log all report the number a verdict was reached on. An incumbent that no longer measures fails the trial before a proposal is spent. Costs one run per trial; off by default; recorded in the manifest, so `resume` keeps it. With `--confirm`, a paired trial that wins is set aside (`git stash`, labelled `labloop trial N`), the incumbent and the candidate are each measured again, and the trial is kept only if that independent pair wins too; its gain is then estimated on a third pair measured after the verdict, recorded as `confirmation_reference` and `estimate_reference`. Dogfood run 3 showed why: reusing the one incumbent measurement kept only the trials whose incumbent drew slow, credited at five to seven times their real gain. In simulation the fresh pair cuts false keeps fourfold and the third pair credits the true gain within one standard error.
