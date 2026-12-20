@@ -11,12 +11,16 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .chain import ChainBrokenError
 from .integrity import HarnessMismatchError, NoProtectedFilesError
+from .judge import Judge, Verdict
 from .ledger import Ledger
 from .lock import LedgerLockedError
 from .loop import Loop, StalledError, UnusableRunError
 from .metrics import MetricAmbiguous
 from .sandbox import SandboxError
+from .snapshot import SnapshotError
+from .spec import load_spec
 from .types import Experiment, Goal, Outcome, Trial, UsageError
 from .workspace import DirtyTreeError, GitIdentityError, NotAGitRepositoryError
 
@@ -315,7 +319,100 @@ def _build_parser() -> argparse.ArgumentParser:
         help="compare two directions' bests; refuses when their harnesses differ",
     )
 
+    judge = sub.add_parser(
+        "judge",
+        help="measure a commit against the incumbent and record the verdict",
+        description="Measure CANDIDATE against the incumbent in rounds and record whether "
+        "it is better. Exit status: 0 accepted, 1 not accepted, 3 the measurement "
+        "itself failed, 2 bad input.",
+    )
+    judge.add_argument("candidate", help="the commit to judge (any name git resolves)")
+    judge.add_argument("--spec", required=True, help="the judge spec (JSON), outside the repo")
+    judge.add_argument(
+        "--against",
+        default=None,
+        metavar="COMMIT",
+        help="compare with this commit instead; recorded, but never moves the incumbent",
+    )
+    judge.add_argument("--json", action="store_true", help="print the full record as JSON")
+
+    calibrate = sub.add_parser(
+        "calibrate",
+        help="measure the incumbent against itself, and suggest a round count",
+    )
+    calibrate.add_argument("--spec", required=True)
+    calibrate.add_argument("--rounds", type=int, default=None)
+    calibrate.add_argument(
+        "--detect",
+        type=float,
+        default=None,
+        metavar="EFFECT",
+        help="the smallest improvement worth finding, in the metric's units",
+    )
+    calibrate.add_argument("--json", action="store_true")
+
+    audit = sub.add_parser(
+        "audit", help="measure the incumbent against the baseline: the real total gain"
+    )
+    audit.add_argument("--spec", required=True)
+    audit.add_argument("--rounds", type=int, default=None)
+    audit.add_argument("--json", action="store_true")
+
     return parser
+
+
+def _judging(args: argparse.Namespace) -> int:
+    judge = Judge(load_spec(args.spec))
+    if args.command == "calibrate":
+        calibration = judge.calibrate(rounds=args.rounds, detect=args.detect)
+        if args.json:
+            print(json.dumps(calibration.to_dict(), sort_keys=True))
+            return 0
+        print(
+            f"{len(calibration.differences)} rounds of {calibration.commit[:12]} against itself: "
+            f"standard deviation of the difference {calibration.sd_difference:.4g}"
+        )
+        if calibration.falsely_accepted:
+            print(
+                "it ACCEPTED identical code (p = "
+                f"{calibration.p_accept:.3g}). That happens about once in twenty calibrations "
+                "by chance; if it happens again, something other than the code decides the "
+                "metric."
+            )
+        if calibration.recommended_rounds is not None:
+            print(
+                f"to detect an improvement of {calibration.detect:g} with 80% power: "
+                f'"rounds": {calibration.recommended_rounds}'
+            )
+        else:
+            print("pass --detect EFFECT to get a recommended round count")
+        return 0
+
+    if args.command == "audit":
+        audit = judge.audit(rounds=args.rounds)
+        if args.json:
+            print(json.dumps(audit.to_dict(), sort_keys=True))
+            return 0
+        e = audit.estimate
+        print(
+            f"{audit.incumbent[:12]} against baseline {audit.baseline[:12]} over "
+            f"{len(audit.differences)} rounds: improvement {e.mean:.4g}, "
+            f"95% interval [{e.low:.4g}, {e.high:.4g}]"
+        )
+        return 0
+
+    judgment = judge.judge(args.candidate, against=args.against)
+    if args.json:
+        print(json.dumps(judgment.to_dict(), sort_keys=True))
+    else:
+        print(f"{judgment.verdict.value}: {judgment.note}")
+        if judgment.tail:
+            print(judgment.tail.rstrip())
+    if judgment.verdict is Verdict.ACCEPTED:
+        return 0
+    if judgment.verdict is Verdict.HARNESS_ERROR:
+        return 3
+    return 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -330,8 +427,11 @@ def main(argv: list[str] | None = None) -> int:
             return _branch(args)
         if args.command == "resume":
             return _resume(args)
+        if args.command in ("judge", "calibrate", "audit"):
+            return _judging(args)
         return _experiment_command(args)
     except (
+        ChainBrokenError,
         DirtyTreeError,
         GitIdentityError,
         HarnessMismatchError,
@@ -340,6 +440,7 @@ def main(argv: list[str] | None = None) -> int:
         NoProtectedFilesError,
         NotAGitRepositoryError,
         SandboxError,
+        SnapshotError,
         StalledError,
         UnusableRunError,
         UsageError,

@@ -18,7 +18,9 @@ most of the signal.
     Loop(exp).run(trials=20)
 """
 
+from .chain import Chain, ChainBrokenError
 from .integrity import HarnessMismatchError, NoProtectedFilesError, harness_digest
+from .judge import Audit, Calibration, Judge, Judgment, Verdict
 from .ledger import Ledger
 from .lock import LedgerLock, LedgerLockedError
 from .loop import Loop, StalledError, UnusableRunError
@@ -32,6 +34,8 @@ from .sandbox import (
     resolve_sandbox,
     verify_sandbox,
 )
+from .snapshot import SnapshotError
+from .spec import Gate, JudgeSpec, load_spec
 from .types import Experiment, Goal, Outcome, Trial, UsageError
 from .workspace import (
     DirtyTreeError,
@@ -44,6 +48,17 @@ from .workspace import (
 __version__ = "1.1.0"
 
 __all__ = [
+    "Audit",
+    "Calibration",
+    "Chain",
+    "ChainBrokenError",
+    "Gate",
+    "Judge",
+    "JudgeSpec",
+    "Judgment",
+    "SnapshotError",
+    "Verdict",
+    "load_spec",
     "Completed",
     "DirtyTreeError",
     "Experiment",
