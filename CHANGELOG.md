@@ -8,7 +8,7 @@
   - **The spec is owned by the operator.** It is refused inside the agent's repository, its commits must be full ids, and unknown keys are refused. Protected files are copied in from the trusted commit, so the candidate's copies never run.
   - **Snapshots are written from git objects**, never `git archive` or a checkout, which run smudge filters from the repository's own configuration.
   - **The ledger is append-only and hash-chained.** The incumbent is read from it, never from a ref the agent can move.
-  - **No isolation yet.** Specs must say `"isolation": "none"`.
+  - **`"isolation": "container"`** runs every run and gate in a fresh container. No network, a read-only root filesystem, no capabilities, a non-root user, resource limits, read-only inputs, and none of the host's environment. Rootless Podman is the default engine, and `"runtime": "runsc"` runs under gVisor. Before judging, a probe proves each property from inside a container built like the runs, including that the limits took effect, and refuses otherwise: rootless Podman on cgroup v1 silently ignores limits. `"isolation": "none"` remains, and must be said explicitly.
 - The choice of decision rule is measured in `experiments/judge_statistics/`.
 
 ## 1.1.0 — 2026-10-24

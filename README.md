@@ -416,7 +416,7 @@ ledger.best(Goal.MINIMIZE)
 
 ## Preview: the judge
 
-labloop 2.0 turns this around: an agent works however it likes, and labloop only judges its commits. `labloop judge COMMIT --spec SPEC` measures a commit against the last accepted one, with the order randomized every round and the protected files taken from a trusted commit, and records the verdict in a hash-chained ledger the agent cannot reach. `labloop audit` reports the run's real total gain. It is a preview, with no isolation yet; see [the judge](docs/judge.md) and [the decision](.plicara/decisions/2026-12-19-labloop-2-is-a-judge.md).
+labloop 2.0 turns this around: an agent works however it likes, and labloop only judges its commits. `labloop judge COMMIT --spec SPEC` measures a commit against the last accepted one, with the order randomized every round and the protected files taken from a trusted commit, and records the verdict in a hash-chained ledger the agent cannot reach. `labloop audit` reports the run's real total gain. Each run executes in a locked-down container, and a probe proves the isolation before anything is judged. It is a preview; see [the judge](docs/judge.md) and [the decision](.plicara/decisions/2026-12-19-labloop-2-is-a-judge.md).
 
 ## Prior art
 
