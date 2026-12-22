@@ -68,8 +68,10 @@ jobs:
         run: uv run --locked --extra dev python -m pytest -q --require-sandbox tests/test_sandbox.py
 
   # The judge's container isolation, against a real engine: rootless Podman as
-  # the runner user, with its default OCI runtime and with gVisor. Elsewhere
-  # these tests skip when no engine works; here a missing engine fails.
+  # the runner user with its default OCI runtime, and rootful Podman with
+  # gVisor. Rootless Podman cannot start runsc here: creating its systemd
+  # cgroup needs an interactive login. Elsewhere these tests skip when no
+  # engine works; here a missing engine fails.
   container:
     runs-on: ubuntu-latest
     strategy:
@@ -97,13 +99,19 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq runsc
 
-      - name: Pull the test image
-        run: podman pull -q docker.io/library/python:3.12-alpine
+      - name: Container tests (rootless Podman)
+        if: matrix.runtime == 'default'
+        run: |
+          podman pull -q docker.io/library/python:3.12-alpine
+          uv run --locked --extra dev python -m pytest -q --require-container tests/test_isolation.py
 
-      - name: Container tests
-        env:
-          LABLOOP_TEST_RUNTIME: ${{ matrix.runtime == 'runsc' && '/usr/bin/runsc' || '' }}
-        run: uv run --locked --extra dev python -m pytest -q --require-container tests/test_isolation.py
+      - name: Container tests (rootful Podman, gVisor)
+        if: matrix.runtime == 'runsc'
+        run: |
+          sudo podman pull -q docker.io/library/python:3.12-alpine
+          sudo env "PATH=$PATH" LABLOOP_TEST_RUNTIME=/usr/bin/runsc \
+            "$(command -v uv)" run --locked --extra dev \
+            python -m pytest -q --require-container -p no:cacheprovider tests/test_isolation.py
 
   build:
     runs-on: ubuntu-latest

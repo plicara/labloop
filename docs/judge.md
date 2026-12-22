@@ -138,7 +138,7 @@ Under `"isolation": "container"`, every run and every gate gets a fresh containe
 
 The proof, with the image's content id, is recorded with every judgment.
 
-**gVisor** (`"runtime": "runsc"`) gives runs their own user-space kernel instead of the host's. It is the recommended runtime for code you do not trust. gVisor does not expose the pid limit inside the sandbox, so the probe cannot prove it. Under gVisor, set `"pids": null` to accept that, and the probe says so if you do not. For hostile code, also judge on a disposable VM.
+**gVisor** (`"runtime": "runsc"`) gives runs their own user-space kernel instead of the host's. It is the recommended runtime for code you do not trust. gVisor does not expose the pid limit inside the sandbox, so the probe cannot prove it. Under gVisor, set `"pids": null` to accept that, and the probe says so if you do not. On hosts where Podman manages cgroups through systemd, rootless Podman may be unable to start `runsc` at all, because creating its cgroup needs an interactive login; GitHub's runners are such hosts. CI therefore runs gVisor under rootful Podman. For hostile code, also judge on a disposable VM.
 
 ## The ledger
 
