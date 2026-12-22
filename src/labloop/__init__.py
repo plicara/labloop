@@ -20,6 +20,7 @@ most of the signal.
 
 from .chain import Chain, ChainBrokenError
 from .integrity import HarnessMismatchError, NoProtectedFilesError, harness_digest
+from .isolation import ContainerExecutor, HostExecutor, IsolationError
 from .judge import Audit, Calibration, Judge, Judgment, Verdict
 from .ledger import Ledger
 from .lock import LedgerLock, LedgerLockedError
@@ -35,7 +36,7 @@ from .sandbox import (
     verify_sandbox,
 )
 from .snapshot import SnapshotError
-from .spec import Gate, JudgeSpec, load_spec
+from .spec import ContainerConfig, Gate, JudgeSpec, load_spec
 from .types import Experiment, Goal, Outcome, Trial, UsageError
 from .workspace import (
     DirtyTreeError,
@@ -49,6 +50,10 @@ __version__ = "1.1.0"
 
 __all__ = [
     "Audit",
+    "ContainerConfig",
+    "ContainerExecutor",
+    "HostExecutor",
+    "IsolationError",
     "Calibration",
     "Chain",
     "ChainBrokenError",

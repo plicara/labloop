@@ -32,7 +32,6 @@ the incumbent against the baseline directly.
 from __future__ import annotations
 
 import math
-import os
 import random
 import shutil
 import subprocess
@@ -46,10 +45,11 @@ from pathlib import Path
 from typing import Any
 
 from .chain import Chain
+from .isolation import executor_for
 from .lock import LedgerLock
 from .metrics import MetricNotFound, extract_metric
-from .runner import Completed, run_command
-from .snapshot import SnapshotError, export, link_inputs, overlay, resolve_commit, tree_of
+from .runner import Completed
+from .snapshot import SnapshotError, export, overlay, resolve_commit, tree_of
 from .spec import JudgeSpec
 from .stats import Interval, mean_interval, rounds_for, wilcoxon_greater
 from .types import Goal, UsageError
@@ -184,9 +184,8 @@ class Judge:
         self.spec = spec
         self.rng: random.Random = rng or random.SystemRandom()
         self.chain = Chain(spec.ledger)
-        # One environment for every run of every side: identical names,
-        # values and size, so neither side's stack starts somewhere else.
-        self._env = {k: v for k, v in os.environ.items() if not k.startswith("LABLOOP_")}
+        self.executor = executor_for(spec)
+        self._proof: dict[str, Any] | None = None
 
     # The record.
 
@@ -218,7 +217,8 @@ class Judge:
 
     def _append(self, record: dict[str, Any]) -> None:
         spec = {**self.spec.describe(), "digest": self.spec.digest}
-        self.chain.append({**record, "spec": spec, "at": time.time()})
+        isolation = self._proof or self.executor.describe()
+        self.chain.append({**record, "spec": spec, "isolation": isolation, "at": time.time()})
 
     # Measurement.
 
@@ -226,6 +226,9 @@ class Judge:
     def _workspace(self) -> Iterator[Path]:
         work = Path(tempfile.mkdtemp(prefix="labloop-judge-"))
         try:
+            # Prove the isolation before any candidate code runs, once per judge.
+            if self._proof is None:
+                self._proof = self.executor.verify(work)
             yield work
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -237,7 +240,7 @@ class Judge:
         template = work / name
         export(self.spec.repo, commit, template)
         overlay(trusted, template, self.spec.protect)
-        link_inputs(template, self.spec.inputs)
+        self.executor.prepare(template)
         return template
 
     def _execute(self, work: Path, template: Path, command: str, timeout: float) -> Completed:
@@ -248,7 +251,7 @@ class Judge:
         shutil.rmtree(run_dir, ignore_errors=True)
         shutil.copytree(template, run_dir, symlinks=True)
         try:
-            return run_command(command, cwd=run_dir, timeout=timeout, env=self._env)
+            return self.executor.run(command, run_dir, timeout)
         finally:
             shutil.rmtree(run_dir, ignore_errors=True)
 

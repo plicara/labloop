@@ -13,6 +13,7 @@ from typing import Any
 from . import __version__
 from .chain import ChainBrokenError
 from .integrity import HarnessMismatchError, NoProtectedFilesError
+from .isolation import IsolationError
 from .judge import Judge, Verdict
 from .ledger import Ledger
 from .lock import LedgerLockedError
@@ -435,6 +436,7 @@ def main(argv: list[str] | None = None) -> int:
         DirtyTreeError,
         GitIdentityError,
         HarnessMismatchError,
+        IsolationError,
         LedgerLockedError,
         MetricAmbiguous,
         NoProtectedFilesError,

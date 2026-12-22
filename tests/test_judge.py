@@ -22,20 +22,9 @@ from labloop.cli import main
 from labloop.snapshot import export, overlay
 from labloop.stats import mean_interval, rounds_for, wilcoxon_greater
 
-from .conftest import run_git
+from .conftest import BENCH, run_git
 
 PY = sys.executable
-
-BENCH = """\
-import os, sys
-from pathlib import Path
-log = os.environ.get("JUDGE_TEST_LOG")
-if log:
-    with open(log, "a") as fh:
-        fh.write(os.getcwd() + "\\n")
-value = float(Path("speed.txt").read_text())
-print(f"seconds={value}")
-"""
 
 
 # Statistics.
@@ -126,20 +115,6 @@ def _commit(repo: Path, message: str) -> str:
     run_git("add", "-A", cwd=repo)
     run_git("commit", "-q", "--allow-empty", "-m", message, cwd=repo)
     return run_git("rev-parse", "HEAD", cwd=repo).strip()
-
-
-@pytest.fixture
-def repo(tmp_path):
-    root = tmp_path / "agent"
-    root.mkdir()
-    run_git("init", "-q", "-b", "main", cwd=root)
-    run_git("config", "user.email", "agent@example.com", cwd=root)
-    run_git("config", "user.name", "Agent", cwd=root)
-    (root / "bench.py").write_text(BENCH)
-    (root / "speed.txt").write_text("10\n")
-    (root / "tests").mkdir()
-    (root / "tests" / "check.py").write_text("print('ok')\n")
-    return root
 
 
 def _spec(tmp_path: Path, repo: Path, **overrides) -> Path:

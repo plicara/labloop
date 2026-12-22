@@ -19,6 +19,8 @@ from labloop import Experiment, Goal, Loop
 def pytest_addoption(parser):
     parser.addoption("--require-sandbox", action="store_true",
                      help="Fail before collection unless Bubblewrap passes its real self-check")
+    parser.addoption("--require-container", action="store_true",
+                     help="Fail, rather than skip, container tests when no engine works")
 
 
 def pytest_sessionstart(session):
@@ -168,3 +170,31 @@ def make_loop(
     )
     loop = Loop(exp, workdir=tmp_path, ledger=tmp_path / "l.jsonl", workspace=ws)
     return loop, ws
+
+
+# The judge's tests: an agent's repository with a deterministic experiment.
+
+BENCH = """\
+import os, sys
+from pathlib import Path
+log = os.environ.get("JUDGE_TEST_LOG")
+if log:
+    with open(log, "a") as fh:
+        fh.write(os.getcwd() + "\\n")
+value = float(Path("speed.txt").read_text())
+print(f"seconds={value}")
+"""
+
+
+@pytest.fixture
+def repo(tmp_path):
+    root = tmp_path / "agent"
+    root.mkdir()
+    run_git("init", "-q", "-b", "main", cwd=root)
+    run_git("config", "user.email", "agent@example.com", cwd=root)
+    run_git("config", "user.name", "Agent", cwd=root)
+    (root / "bench.py").write_text(BENCH)
+    (root / "speed.txt").write_text("10\n")
+    (root / "tests").mkdir()
+    (root / "tests" / "check.py").write_text("print('ok')\n")
+    return root

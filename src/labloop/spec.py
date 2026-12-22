@@ -19,8 +19,12 @@ own directory::
       "baseline": "<40-hex commit id>",
       "protect": ["bench.py", "data/holdout"],
       "gates": [{"name": "tests", "run": "python -m pytest -q", "kind": "verification"}],
-      "isolation": "none"
+      "isolation": "container",
+      "container": {"image": "docker.io/library/python:3.12-slim"}
     }
+
+``"isolation": "none"`` runs candidate code on the host instead, and must be
+said explicitly.
 """
 
 from __future__ import annotations
@@ -35,7 +39,7 @@ from typing import Any
 
 from .types import Goal, UsageError
 
-__all__ = ["Gate", "JudgeSpec", "load_spec"]
+__all__ = ["ContainerConfig", "Gate", "JudgeSpec", "load_spec"]
 
 _SHA = re.compile(r"^[0-9a-f]{40}$|^[0-9a-f]{64}$")
 _GATE_KINDS = ("validation", "verification")
@@ -57,7 +61,12 @@ _KEYS = {
     "timeout",
     "ledger",
     "isolation",
+    "container",
 }
+_CONTAINER_KEYS = {"engine", "image", "runtime", "memory", "cpus", "pids", "env"}
+_ENGINES = ("podman", "docker")
+_MEMORY = re.compile(r"^[1-9][0-9]*[kmg]?$")
+_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 @dataclass(frozen=True)
@@ -72,6 +81,36 @@ class Gate:
     run: str
     kind: str = "verification"
     timeout: float = 600.0
+
+
+@dataclass(frozen=True)
+class ContainerConfig:
+    """How each run is contained, under ``"isolation": "container"``.
+
+    Every run and every gate gets a fresh container from ``image`` with no
+    network, a read-only root filesystem, no capabilities, a non-root user and
+    these limits. Only ``env`` is passed in: never the host's environment,
+    which is where credentials live.
+    """
+
+    image: str
+    engine: str = "podman"
+    runtime: str | None = None
+    memory: str | None = "4g"
+    cpus: float | None = None
+    pids: int | None = 1024
+    env: dict[str, str] = field(default_factory=dict)
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "engine": self.engine,
+            "image": self.image,
+            "runtime": self.runtime,
+            "memory": self.memory,
+            "cpus": self.cpus,
+            "pids": self.pids,
+            "env": sorted(self.env),
+        }
 
 
 @dataclass(frozen=True)
@@ -93,6 +132,7 @@ class JudgeSpec:
     alpha: float = 0.05
     timeout: float = 600.0
     isolation: str = "none"
+    container: ContainerConfig | None = None
     digest: str = ""
 
     @property
@@ -113,6 +153,7 @@ class JudgeSpec:
             "min_effect": self.min_effect,
             "alpha": self.alpha,
             "isolation": self.isolation,
+            "container": self.container.describe() if self.container else None,
         }
 
 
@@ -202,12 +243,14 @@ def load_spec(path: str | Path) -> JudgeSpec:
         )
 
     isolation = raw.get("isolation")
-    if isolation != "none":
+    if isolation not in ("container", "none"):
         raise UsageError(
-            'judge spec needs "isolation": "none". Container isolation is not built yet, '
-            "so candidate code runs on this host with your permissions. Say so explicitly, "
-            "and judge only code you would run yourself."
+            'judge spec needs "isolation": "container", or "none" to run candidate code on '
+            "this host with your permissions. There is no default: say which."
         )
+    container = _container(raw.get("container")) if isolation == "container" else None
+    if isolation == "none" and "container" in raw:
+        raise UsageError('a "container" block needs "isolation": "container"')
 
     try:
         goal = Goal(raw.get("goal", "minimize"))
@@ -299,5 +342,48 @@ def load_spec(path: str | Path) -> JudgeSpec:
         alpha=alpha,
         timeout=timeout,
         isolation=isolation,
+        container=container,
         digest=hashlib.sha256(text.encode()).hexdigest(),
+    )
+
+
+def _container(raw: object) -> ContainerConfig:
+    if not isinstance(raw, dict):
+        raise UsageError('"isolation": "container" needs a "container" block naming an image')
+    unknown = sorted(set(raw) - _CONTAINER_KEYS)
+    if unknown:
+        raise UsageError(f"container block has unknown keys: {', '.join(unknown)}")
+    image = raw.get("image")
+    if not isinstance(image, str) or not image.strip():
+        raise UsageError('the container block needs an "image"')
+    engine = raw.get("engine", "podman")
+    if engine not in _ENGINES:
+        raise UsageError(f"container engine must be one of {', '.join(_ENGINES)}, not {engine!r}")
+    runtime = raw.get("runtime")
+    if runtime is not None and (not isinstance(runtime, str) or not runtime.strip()):
+        raise UsageError('container "runtime" must name an OCI runtime, such as "runsc"')
+    memory = raw.get("memory", "4g")
+    if memory is not None and (not isinstance(memory, str) or not _MEMORY.match(memory)):
+        raise UsageError('container "memory" must look like "512m" or "4g", or be null')
+    cpus = raw.get("cpus")
+    if cpus is not None and (
+        not isinstance(cpus, (int, float)) or isinstance(cpus, bool) or cpus <= 0
+    ):
+        raise UsageError('container "cpus" must be a positive number, or null')
+    pids = raw.get("pids", 1024)
+    if pids is not None and (not isinstance(pids, int) or isinstance(pids, bool) or pids < 16):
+        raise UsageError('container "pids" must be an integer of at least 16, or null')
+    env = raw.get("env", {})
+    if not isinstance(env, dict) or not all(
+        isinstance(k, str) and _ENV_NAME.match(k) and isinstance(v, str) for k, v in env.items()
+    ):
+        raise UsageError('container "env" must map variable names to strings')
+    return ContainerConfig(
+        image=image,
+        engine=engine,
+        runtime=runtime,
+        memory=memory,
+        cpus=float(cpus) if cpus is not None else None,
+        pids=pids,
+        env=dict(env),
     )

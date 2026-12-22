@@ -27,7 +27,16 @@ from pathlib import Path, PurePosixPath
 
 from .types import UsageError
 
-__all__ = ["SnapshotError", "export", "link_inputs", "overlay", "resolve_commit", "tree_of"]
+__all__ = [
+    "SnapshotError",
+    "export",
+    "link_inputs",
+    "overlay",
+    "real_parents",
+    "remove_path",
+    "resolve_commit",
+    "tree_of",
+]
 
 
 class SnapshotError(RuntimeError):
@@ -138,14 +147,14 @@ def _read_blobs(repo: Path, oids: Sequence[str]) -> dict[str, bytes]:
     return blobs
 
 
-def _remove(path: Path) -> None:
+def remove_path(path: Path) -> None:
     if path.is_symlink() or path.is_file():
         path.unlink()
     elif path.is_dir():
         shutil.rmtree(path)
 
 
-def _real_parents(root: Path, rel: PurePosixPath) -> Path:
+def real_parents(root: Path, rel: PurePosixPath) -> Path:
     """Make every directory above ``rel`` a real directory, never a link.
 
     Otherwise a candidate that replaced ``data/`` with a link elsewhere in its
@@ -176,12 +185,12 @@ def overlay(trusted: Path, target: Path, patterns: Sequence[str]) -> list[str]:
             )
         for doomed in sorted(target.glob(pattern), reverse=True):
             if doomed.is_symlink() or doomed.exists():
-                _remove(doomed)
+                remove_path(doomed)
         for source in matches:
             rel = PurePosixPath(source.relative_to(trusted).as_posix())
-            destination = _real_parents(target, rel)
+            destination = real_parents(target, rel)
             if destination.is_symlink() or destination.exists():
-                _remove(destination)
+                remove_path(destination)
             if source.is_dir() and not source.is_symlink():
                 shutil.copytree(source, destination, symlinks=True)
             else:
@@ -194,7 +203,7 @@ def overlay(trusted: Path, target: Path, patterns: Sequence[str]) -> list[str]:
                 if not (trusted / rel.with_suffix("")).exists() and (
                     shadow.is_symlink() or shadow.exists()
                 ):
-                    _remove(shadow)
+                    remove_path(shadow)
     return copied
 
 
@@ -202,7 +211,7 @@ def link_inputs(target: Path, inputs: Mapping[str, Path]) -> None:
     """Link each declared input into the snapshot, replacing what the candidate put there."""
     for rel_path, source in inputs.items():
         rel = PurePosixPath(rel_path)
-        destination = _real_parents(target, rel)
+        destination = real_parents(target, rel)
         if destination.is_symlink() or destination.exists():
-            _remove(destination)
+            remove_path(destination)
         os.symlink(source, destination)
