@@ -1,5 +1,7 @@
 # labloop
 
+> **Status (2026-12-26): frozen.** Bug fixes only; no new features are planned.
+
 [![CI](https://github.com/plicara/labloop/actions/workflows/ci.yml/badge.svg)](https://github.com/plicara/labloop/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/labloop)](https://pypi.org/project/labloop/)
 [![Python 3.10–3.14](https://img.shields.io/pypi/pyversions/labloop)](https://pypi.org/project/labloop/)
